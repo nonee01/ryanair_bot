@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 ✈️ Ryanair Flight Price Discord Bot
-Clean, minimal implementation for tracking Agadir → Fez flights
+Clean, minimal implementation for tracking Agadir -> Fez flights
 """
 
 import os
@@ -137,17 +137,17 @@ class AlertModal(discord.ui.Modal, title="🔔 Set Price Alert"):
 def make_welcome_embed():
     lowest = get_lowest()
     embed = discord.Embed(title="✈️ RYANAIR FLIGHT TRACKER", color=Color.PRIMARY)
-    embed.description = "Track **Agadir → Fez** flight prices"
+    embed.description = "Track **Agadir -> Fez** flight prices"
     embed.add_field(name="🛫 Route", value="```AGA ══════► FEZ```", inline=False)
     
     if lowest:
         day = datetime.strptime(lowest['date'], '%Y-%m-%d').strftime('%A')
         embed.add_field(name="🏆 Best Price", value=f"**{lowest['price']:.2f} MAD**", inline=True)
         embed.add_field(name="📅 Date", value=f"{lowest['date']} ({day})", inline=True)
-        embed.add_field(name="🕐 Time", value=f"{lowest['dep']} → {lowest['arr']}", inline=True)
+        embed.add_field(name="🕐 Time", value=f"{lowest['dep']} -> {lowest['arr']}", inline=True)
     
     embed.add_field(name="📆 Schedule", 
-        value="```Sat: 09:35→10:55  |  Tue: 10:05→11:25```", inline=False)
+        value="```Sat: 09:35->10:55  |  Tue: 10:05->11:25```", inline=False)
     embed.set_footer(text="Use buttons below or /help for commands")
     return embed
 
@@ -160,7 +160,7 @@ def make_lowest_embed():
     embed = discord.Embed(title="🏆 BEST DEAL!", color=Color.GOLD)
     embed.add_field(name="💰 Price", value=f"**{lowest['price']:.2f} MAD**", inline=True)
     embed.add_field(name="📅 Date", value=f"{lowest['date']} ({day})", inline=True)
-    embed.add_field(name="🕐 Time", value=f"{lowest['dep']} → {lowest['arr']}", inline=True)
+    embed.add_field(name="🕐 Time", value=f"{lowest['dep']} -> {lowest['arr']}", inline=True)
     return embed
 
 def make_prices_embed(limit=None):
@@ -343,7 +343,7 @@ def main():
         print(f"\n{C.RED}  ✗ DISCORD_BOT_TOKEN not set!{C.R}")
         print(f"\n  {C.YELLOW}Setup:{C.R}")
         print(f"  1. Go to discord.com/developers/applications")
-        print(f"  2. Create bot → Copy token")
+        print(f"  2. Create bot -> Copy token")
         print(f"  3. Add to .env: DISCORD_BOT_TOKEN=your_token\n")
         return
     

@@ -189,7 +189,7 @@ def format_flight_results(results: Dict[str, Any]) -> str:
         origin = trip.get("origin", "")
         destination = trip.get("destination", "")
         output.append(f"\n{'='*60}")
-        output.append(f"Route: {origin} → {destination}")
+        output.append(f"Route: {origin} -> {destination}")
         output.append(f"{'='*60}")
         
         dates = trip.get("dates", [])

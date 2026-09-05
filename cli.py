@@ -192,7 +192,7 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
     print(f"  {C.GREEN}│{C.R}      {C.GREEN}{C.BOLD}💰 {lowest_price:>7.2f} MAD{C.R}                                {C.GREEN}│{C.R}")
     print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
     print(f"  {C.GREEN}│{C.R}      {C.CYAN}📅{C.R} {C.WHITE}{lowest['day']}{C.R} {C.DIM}({lowest_day}){C.R}                       {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.CYAN}🕐{C.R} {C.WHITE}{dep}{C.R} {C.DIM}→{C.R} {C.WHITE}{arr}{C.R} {C.DIM}(1h 20min){C.R}                       {C.GREEN}│{C.R}")
+    print(f"  {C.GREEN}│{C.R}      {C.CYAN}🕐{C.R} {C.WHITE}{dep}{C.R} {C.DIM}->{C.R} {C.WHITE}{arr}{C.R} {C.DIM}(1h 20min){C.R}                       {C.GREEN}│{C.R}")
     print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
     print(f"  {C.GREEN}╰─────────────────────────────────────────────────────────╯{C.R}")
     print()
@@ -237,7 +237,7 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
             
             bar = format_price_bar(p, lowest_price, highest_price)
             
-            print(f"  {C.CYAN}{C.BOLD}│{C.R}  {emoji} {C.WHITE}{fare['day']}{C.R}  {C.DIM}{day_name:<4}{C.R}  {C.WHITE}{dep}{C.R}{C.DIM}→{C.R}{C.WHITE}{arr}{C.R}    {color}{C.BOLD}{p:>7.2f}{C.R} {C.DIM}MAD{C.R} {bar}  {C.CYAN}{C.BOLD}│{C.R}")
+            print(f"  {C.CYAN}{C.BOLD}│{C.R}  {emoji} {C.WHITE}{fare['day']}{C.R}  {C.DIM}{day_name:<4}{C.R}  {C.WHITE}{dep}{C.R}{C.DIM}->{C.R}{C.WHITE}{arr}{C.R}    {color}{C.BOLD}{p:>7.2f}{C.R} {C.DIM}MAD{C.R} {bar}  {C.CYAN}{C.BOLD}│{C.R}")
         
         print(f"  {C.CYAN}{C.BOLD}└──────────────────────────────────────────────────────────┘{C.R}")
         print()
@@ -250,12 +250,12 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
 
 def main():
     parser = argparse.ArgumentParser(
-        description=f'{C.CYAN}✈️  Ryanair Flight Price Checker{C.R} - Agadir (AGA) → Fez (FEZ)',
+        description=f'{C.CYAN}✈️  Ryanair Flight Price Checker{C.R} - Agadir (AGA) -> Fez (FEZ)',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=f'''
 {C.CYAN}FLIGHT SCHEDULE:{C.R}
-  {C.YELLOW}📅{C.R} Saturdays:  09:35 → 10:55 (1h 20min)
-  {C.YELLOW}📅{C.R} Tuesdays:   10:05 → 11:25 (1h 20min)
+  {C.YELLOW}📅{C.R} Saturdays:  09:35 -> 10:55 (1h 20min)
+  {C.YELLOW}📅{C.R} Tuesdays:   10:05 -> 11:25 (1h 20min)
 
 {C.CYAN}EXAMPLES:{C.R}
   {C.GREEN}%(prog)s{C.R}                    {C.DIM}# All flights for next 60 days{C.R}
