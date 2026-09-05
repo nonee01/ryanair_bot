@@ -1,0 +1,154 @@
+.TH RYANNAIR 1 "2026-08-20" "ryanair_bot" "User Commands"
+.SH NAME
+ryannair \- check Ryanair one-way fares for Agadir (AGA) to Fez (FEZ), with real seats-left
+.SH SYNOPSIS
+.B ryannair
+.RI [ options ]
+.SH DESCRIPTION
+.B ryannair
+scans Ryanair's public fare-summary API for the AGA -> FEZ
+route over a date range, then, for every date shown, opens the real
+Ryanair search page in a background browser to read the flight number,
+exact remaining-seats count, and exact fare that only that page (not the
+public API) exposes.
+.PP
+This two-step design exists because
+.B ryannair
+tried calling Ryanair's booking availability API directly with a plain
+HTTP client first: it returns
+.B "409 Availability declined"
+on every route, including Ryanair's own busiest ones, regardless of
+parameters. That is Ryanair's edge fingerprinting the client, not a bad
+request. A real browser hitting the identical endpoint gets
+.BR 200 ,
+so
+.B ryannair
+uses one, headless, to load the actual page and read the response the
+page itself receives. It does not try to reverse-engineer or spoof
+the fingerprint check.
+.PP
+Each date this way costs one real page navigation (there is no way to
+request many dates in a single call; injected
+.B fetch()
+calls from within an already-loaded page get the same 409 a plain HTTP
+client does, confirmed live). Non-essential assets (images, fonts, CSS)
+are blocked to keep each navigation to roughly 2-3 seconds once the
+browser is warm, and one browser is reused for the whole run rather than
+relaunched per date. For the default 60-day window that is still on the
+order of a minute; see
+.B --no-detail
+to skip it.
+.PP
+.B ryannair
+never logs in and never touches payment: it only reads the same
+public search results a browser would show you.
+.SH OPTIONS
+.TP
+.BI --days ", " -d " N"
+Number of days ahead to search. Default 60.
+.TP
+.BI --date " DATE"
+Check one specific date
+.RI ( YYYY-MM-DD )
+instead of a range. Overrides
+.BR --days .
+.TP
+.BR --lowest ", " -l
+Show only the best-price summary; skip the full per-date table.
+.TP
+.BI --limit ", " --max-price ", " -m " PRICE"
+Only consider fares at or under
+.I PRICE
+MAD.
+.TP
+.B --no-color
+Disable ANSI color codes. On by default when stdout is not a terminal.
+.TP
+.B --no-detail
+Skip the per-date browser lookup entirely: fast (well under a second),
+but no flight number, seats-left, or exact fare: just the summary
+price and schedule from the public API.
+.SH OUTPUT
+Each row in the full table shows, left to right: a rank marker
+.RI ( * " lowest price, " + " within 10% of it, " . " regular), the date,
+weekday, local departure-arrival time, flight duration, price with a
+relative price bar, and, unless
+.B --no-detail
+was given, the seats column:
+.RS
+.TP
+.BI N " left"
+Ryanair is showing a real low-inventory countdown for that flight.
+.TP
+.B "not low"
+Ryanair has not disclosed a count for that flight, which in practice
+means it isn't close to selling out. This is what Ryanair's API itself
+returns as a bare
+.RI \(lq faresLeft: -1 \(rq .
+.B ryannair
+is not guessing at it.
+.TP
+.B n/a
+The per-date browser lookup failed for that one date (shown as an
+.B x
+in the fetch progress line); the rest of the table is unaffected.
+.RE
+.SH EXIT STATUS
+.TP
+.B 0
+Ran successfully, with or without matching flights.
+.TP
+.B 1
+The initial fare search failed (network error) or
+.B --date
+was not
+.IR YYYY-MM-DD .
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+Same effect as
+.BR --no-color .
+.TP
+.B FORCE_COLOR
+Force color on even when stdout is not a terminal.
+.SH FILES
+.TP
+.I ~/.ryanair_bot/browser-profile
+Persistent Chromium profile used for the per-date detail lookups. A
+profile with normal cookies/history is a weaker bot signal than a fresh
+one recreated every run, so this is kept across invocations rather than
+using a temp directory.
+.SH EXAMPLES
+Default: full 60-day scan with seats-left on every flight.
+.RS
+.nf
+ryannair
+.fi
+.RE
+.PP
+Fast summary only, no browser lookups:
+.RS
+.nf
+ryannair --no-detail
+.fi
+.RE
+.PP
+Just the best deal under 200 MAD in the next month:
+.RS
+.nf
+ryannair -d 30 -m 200 -l
+.fi
+.RE
+.PP
+One specific date:
+.RS
+.nf
+ryannair --date 2026-12-20
+.fi
+.RE
+.SH SEE ALSO
+.I ryanair_api.py
+(the unused richer HTTP client this project also ships, same 409
+problem, kept for reference),
+.I browser_fetch.py
+(the detail-lookup implementation), README in the project checkout.

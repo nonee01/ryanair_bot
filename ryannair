@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+# Launcher for the ryanair_bot CLI (cli.py). Runs the project's own
+# virtualenv interpreter directly, so ryannair works from any directory
+# without activating anything. Regenerate with /home/notadil/Projects/automation/ryanair_bot/install.sh
+# if the project moves.
+RYANNAIR_HOME="${RYANNAIR_HOME:-/home/notadil/Projects/automation/ryanair_bot}"
+PY="$RYANNAIR_HOME/.venv/bin/python"
+if [ ! -x "$PY" ]; then
+    echo "ryannair: cannot find the project interpreter at $PY" >&2
+    echo "ryannair: set RYANNAIR_HOME if the project has moved" >&2
+    exit 1
+fi
+exec "$PY" "$RYANNAIR_HOME/cli.py" "$@"

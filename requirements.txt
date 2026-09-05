@@ -1,4 +1,5 @@
 python-dotenv
 requests
 discord.py>=2.0
+playwright>=1.44
 

@@ -10,6 +10,8 @@ from datetime import datetime, timedelta
 import sys
 import os
 
+import browser_fetch
+
 
 # ANSI color codes
 class C:
@@ -57,32 +59,21 @@ if not supports_color():
 
 
 def print_banner():
-    """Print the beautiful header banner"""
+    """Print the header banner"""
     print()
-    print(f"{C.CYAN}{C.BOLD}╔════════════════════════════════════════════════════════════════╗{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}   {C.YELLOW}✈️ {C.WHITE}{C.BOLD} R Y A N A I R   F L I G H T   C H E C K E R{C.R}   {C.YELLOW}✈️{C.R}        {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}╠════════════════════════════════════════════════════════════════╣{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}       {C.GREEN}🛫{C.R}  {C.WHITE}{C.BOLD}AGADIR{C.R} {C.DIM}(AGA){C.R}  {C.DIM}══════►{C.R}  {C.WHITE}{C.BOLD}FEZ{C.R} {C.DIM}(FEZ){C.R}  {C.GREEN}🛬{C.R}            {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}╚════════════════════════════════════════════════════════════════╝{C.R}")
+    print(f"{C.CYAN}{C.BOLD}Ryanair flight checker{C.R}  {C.WHITE}{C.BOLD}AGADIR{C.R} {C.DIM}(AGA){C.R} {C.DIM}->{C.R} {C.WHITE}{C.BOLD}FEZ{C.R} {C.DIM}(FEZ){C.R}")
     print()
 
 
 def print_loading():
     """Print loading message"""
-    print(f"  {C.CYAN}⏳{C.R} {C.DIM}Fetching prices from Ryanair...{C.R}")
+    print(f"  {C.DIM}fetching prices from Ryanair...{C.R}")
 
 
 def print_error(message):
     """Print error message"""
     print()
-    print(f"  {C.RED}╭─────────────────────────────────────────────╮{C.R}")
-    print(f"  {C.RED}│{C.R}  {C.RED}❌ ERROR{C.R}                                    {C.RED}│{C.R}")
-    print(f"  {C.RED}│{C.R}  {C.WHITE}{message:<40}{C.R}   {C.RED}│{C.R}")
-    print(f"  {C.RED}╰─────────────────────────────────────────────╯{C.R}")
+    print(f"  {C.RED}{C.BOLD}error:{C.R} {C.WHITE}{message}{C.R}")
     print()
 
 
@@ -90,14 +81,21 @@ def print_no_flights(price_limit=None):
     """Print no flights message"""
     print()
     if price_limit:
-        msg = f"No flights found under {price_limit:.0f} MAD"
+        msg = f"no flights found under {price_limit:.0f} MAD"
     else:
-        msg = "No flights available for this period"
-    
-    print(f"  {C.YELLOW}╭─────────────────────────────────────────────╮{C.R}")
-    print(f"  {C.YELLOW}│{C.R}  {C.YELLOW}⚠️  {msg:<38}{C.R} {C.YELLOW}│{C.R}")
-    print(f"  {C.YELLOW}╰─────────────────────────────────────────────╯{C.R}")
+        msg = "no flights available for this period"
+    print(f"  {C.YELLOW}{msg}{C.R}")
     print()
+
+
+def flight_duration(fare):
+    """Actual duration from the departure/arrival timestamps, not a guess."""
+    dep, arr = fare.get('departureDate'), fare.get('arrivalDate')
+    if not dep or not arr:
+        return None
+    delta = datetime.fromisoformat(arr) - datetime.fromisoformat(dep)
+    mins = int(delta.total_seconds() // 60)
+    return f"{mins // 60}h {mins % 60:02d}min"
 
 
 def price_color(price, lowest_price):
@@ -154,7 +152,52 @@ def get_flights(days: int = 60, specific_date: str = None):
         sys.exit(1)
 
 
-def display_flights(data, show_all: bool = True, price_limit: float = None):
+def format_seat_detail(d: dict) -> str:
+    seats = f"{d['seats_left']} left" if d['seats_left'] is not None else "not low"
+    return f"{C.DIM}flight{C.R} {C.WHITE}{d['num']}{C.R}   {C.DIM}seats:{C.R} {C.WHITE}{seats}{C.R}"
+
+
+def fetch_detail_for_dates(origin: str, destination: str, dates: list):
+    """Batch-fetch flight number/seats-left/exact fare for every date, one
+    browser launch total. Prints a progress line as it goes -- each date is
+    a real navigation (~3s once the browser is warm), there's no faking that
+    away, so the wait should at least be visible rather than a dead pause.
+    Returns {date: {num, seats_left, fare}}, missing a key wherever Ryanair
+    didn't answer for that date."""
+    print(f"  {C.DIM}fetching seat data for {len(dates)} flight(s)...{C.R}")
+
+    def progress(date, ok):
+        mark = f"{C.GREEN}." if ok else f"{C.RED}x"
+        sys.stdout.write(f"{mark}{C.R}")
+        sys.stdout.flush()
+
+    try:
+        raw = browser_fetch.fetch_batch(origin, destination, dates, on_progress=progress)
+    except Exception as e:
+        print(f"\n  {C.DIM}(seat data unavailable: {str(e)[:60]}){C.R}")
+        return {}
+    print()
+
+    out = {}
+    for date_out, availability in raw.items():
+        if not availability:
+            continue
+        flights = browser_fetch.flights_for_date(availability, date_out)
+        if not flights:
+            continue
+        fl = flights[0]
+        left = fl.get('faresLeft', -1)
+        fares = fl.get('regularFare', {}).get('fares', [])
+        out[date_out] = {
+            'num': fl.get('flightNumber', 'N/A'),
+            'seats_left': left if left >= 0 else None,
+            'fare': fares[0]['amount'] if fares else None,
+        }
+    return out
+
+
+def display_flights(data, show_all: bool = True, price_limit: float = None,
+                     fetch_detail: bool = False):
     """Display flight prices with beautiful formatting"""
     
     fares = data.get('outbound', {}).get('fares', [])
@@ -166,7 +209,7 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
         if not valid_fares:
             print_no_flights(price_limit)
             return
-        print(f"  {C.CYAN}💰{C.R} {C.DIM}Filtering: prices ≤ {C.WHITE}{price_limit:.0f} MAD{C.R}")
+        print(f"  {C.DIM}filtering: prices <= {C.WHITE}{price_limit:.0f} MAD{C.R}")
         print()
     
     if not valid_fares:
@@ -179,94 +222,91 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
     highest = valid_fares[-1] if len(valid_fares) > 1 else lowest
     lowest_price = lowest['price']['value']
     highest_price = highest['price']['value']
-    
+
+    detail = {}
+    if fetch_detail:
+        dates = sorted({f['day'] for f in valid_fares if show_all} | {lowest['day']})
+        detail = fetch_detail_for_dates('AGA', 'FEZ', dates)
+        print()
+
     # Display best price box
     lowest_day = datetime.strptime(lowest['day'], '%Y-%m-%d').strftime('%A')
     dep = lowest['departureDate'][11:16] if lowest.get('departureDate') else 'N/A'
     arr = lowest['arrivalDate'][11:16] if lowest.get('arrivalDate') else 'N/A'
-    
-    print(f"  {C.GREEN}╭─────────────────────────────────────────────────────────╮{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.YELLOW}🏆{C.R}  {C.WHITE}{C.BOLD}BEST PRICE FOUND!{C.R}                            {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.GREEN}{C.BOLD}💰 {lowest_price:>7.2f} MAD{C.R}                                {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.CYAN}📅{C.R} {C.WHITE}{lowest['day']}{C.R} {C.DIM}({lowest_day}){C.R}                       {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.CYAN}🕐{C.R} {C.WHITE}{dep}{C.R} {C.DIM}→{C.R} {C.WHITE}{arr}{C.R} {C.DIM}(1h 20min){C.R}                       {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}╰─────────────────────────────────────────────────────────╯{C.R}")
+
+    dur = flight_duration(lowest)
+    print(f"  {C.GREEN}{C.BOLD}best price: {lowest_price:.2f} MAD{C.R}")
+    print(f"  {C.DIM}{lowest['day']} ({lowest_day}){C.R}  {C.WHITE}{dep}{C.R} {C.DIM}->{C.R} {C.WHITE}{arr}{C.R}" + (f" {C.DIM}({dur}){C.R}" if dur else ""))
+    if lowest['day'] in detail:
+        print(f"  {format_seat_detail(detail[lowest['day']])}")
+    elif fetch_detail:
+        print(f"  {C.DIM}(seat data unavailable for this date){C.R}")
     print()
-    
+
     if show_all and len(valid_fares) > 1:
         # Statistics
         avg_price = sum(f['price']['value'] for f in valid_fares) / len(valid_fares)
         
-        print(f"  {C.DIM}┌──────────────────────────────────────────────────────────┐{C.R}")
-        print(f"  {C.DIM}│{C.R}  {C.WHITE}{C.BOLD}📊 PRICE STATISTICS{C.R}                                       {C.DIM}│{C.R}")
-        print(f"  {C.DIM}├──────────────────────────────────────────────────────────┤{C.R}")
-        print(f"  {C.DIM}│{C.R}  {C.GREEN}▼ Lowest:{C.R}  {C.WHITE}{lowest_price:>7.2f} MAD{C.R}    {C.RED}▲ Highest:{C.R} {C.WHITE}{highest_price:>7.2f} MAD{C.R}   {C.DIM}│{C.R}")
-        print(f"  {C.DIM}│{C.R}  {C.CYAN}◆ Average:{C.R} {C.WHITE}{avg_price:>7.2f} MAD{C.R}    {C.YELLOW}# Flights:{C.R} {C.WHITE}{len(valid_fares):>7}{C.R}       {C.DIM}│{C.R}")
-        print(f"  {C.DIM}└──────────────────────────────────────────────────────────┘{C.R}")
+        print(f"  {C.GREEN}lowest{C.R} {C.WHITE}{lowest_price:.2f} MAD{C.R}   {C.RED}highest{C.R} {C.WHITE}{highest_price:.2f} MAD{C.R}   {C.CYAN}average{C.R} {C.WHITE}{avg_price:.2f} MAD{C.R}   {C.DIM}{len(valid_fares)} flights{C.R}")
         print()
-        
+
         # All flights table
-        print(f"  {C.CYAN}{C.BOLD}┌──────────────────────────────────────────────────────────┐{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}│{C.R}  {C.WHITE}{C.BOLD}📋 ALL AVAILABLE FLIGHTS{C.R}                                 {C.CYAN}{C.BOLD}│{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}├──────────────────────────────────────────────────────────┤{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}│{C.R}  {C.DIM}DATE         DAY        TIME          PRICE{C.R}           {C.CYAN}{C.BOLD}│{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}├──────────────────────────────────────────────────────────┤{C.R}")
-        
+        print(f"  {C.WHITE}{C.BOLD}all flights{C.R}")
+        header = "date         day   time          duration   price" + ("             seats" if detail else "")
+        print(f"  {C.DIM}{header}{C.R}")
+
         # Sort by date for display
         by_date = sorted(valid_fares, key=lambda x: x['day'])
         for fare in by_date:
             p = fare['price']['value']
             dep = fare['departureDate'][11:16] if fare.get('departureDate') else 'N/A'
             arr = fare['arrivalDate'][11:16] if fare.get('arrivalDate') else 'N/A'
+            dur = flight_duration(fare) or 'N/A'
             day_name = datetime.strptime(fare['day'], '%Y-%m-%d').strftime('%a')
-            
-            # Choose color and emoji based on price
+
+            # Mark price rank with a plain glyph, not the row's price color.
             if p == lowest_price:
-                emoji = f"{C.GREEN}★{C.R}"
-                color = C.GREEN
+                marker = f"{C.GREEN}*{C.R}"
             elif p <= lowest_price * 1.1:
-                emoji = f"{C.CYAN}◆{C.R}"
-                color = C.CYAN
+                marker = f"{C.CYAN}+{C.R}"
             else:
-                emoji = f"{C.DIM}○{C.R}"
-                color = C.WHITE
-            
+                marker = f"{C.DIM}.{C.R}"
+            color = price_color(p, lowest_price)
+
             bar = format_price_bar(p, lowest_price, highest_price)
-            
-            print(f"  {C.CYAN}{C.BOLD}│{C.R}  {emoji} {C.WHITE}{fare['day']}{C.R}  {C.DIM}{day_name:<4}{C.R}  {C.WHITE}{dep}{C.R}{C.DIM}→{C.R}{C.WHITE}{arr}{C.R}    {color}{C.BOLD}{p:>7.2f}{C.R} {C.DIM}MAD{C.R} {bar}  {C.CYAN}{C.BOLD}│{C.R}")
-        
-        print(f"  {C.CYAN}{C.BOLD}└──────────────────────────────────────────────────────────┘{C.R}")
+
+            row = f"  {marker} {C.WHITE}{fare['day']}{C.R}  {C.DIM}{day_name:<4}{C.R}  {C.WHITE}{dep}{C.R}{C.DIM}-{C.R}{C.WHITE}{arr}{C.R}  {C.DIM}{dur:<9}{C.R}  {color}{C.BOLD}{p:>7.2f}{C.R} {C.DIM}MAD{C.R} {bar}"
+            if detail:
+                d = detail.get(fare['day'])
+                seats = (f"{d['seats_left']} left" if d['seats_left'] is not None else "not low") if d else "n/a"
+                row += f"  {C.DIM}{seats}{C.R}"
+            print(row)
+
         print()
-        
-        # Legend
-        print(f"  {C.DIM}Legend:{C.R} {C.GREEN}★{C.R} {C.DIM}Best price{C.R}  {C.CYAN}◆{C.R} {C.DIM}Great deal (<10% above lowest){C.R}  {C.DIM}○ Regular{C.R}")
+        print(f"  {C.DIM}legend:{C.R} {C.GREEN}*{C.R} {C.DIM}best{C.R}  {C.CYAN}+{C.R} {C.DIM}within 10% of best{C.R}  {C.DIM}. regular{C.R}")
     
     print()
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description=f'{C.CYAN}✈️  Ryanair Flight Price Checker{C.R} - Agadir (AGA) → Fez (FEZ)',
+        description=f'{C.CYAN}Ryanair flight price checker{C.R}, Agadir (AGA) -> Fez (FEZ)',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=f'''
-{C.CYAN}FLIGHT SCHEDULE:{C.R}
-  {C.YELLOW}📅{C.R} Saturdays:  09:35 → 10:55 (1h 20min)
-  {C.YELLOW}📅{C.R} Tuesdays:   10:05 → 11:25 (1h 20min)
+{C.CYAN}flight schedule:{C.R}
+  Saturdays:  09:35 -> 10:55 (1h 20min)
+  Tuesdays:   10:05 -> 11:25 (1h 20min)
 
-{C.CYAN}EXAMPLES:{C.R}
-  {C.GREEN}%(prog)s{C.R}                    {C.DIM}# All flights for next 60 days{C.R}
-  {C.GREEN}%(prog)s -d 30{C.R}              {C.DIM}# Flights for next 30 days{C.R}
-  {C.GREEN}%(prog)s --date 2025-12-20{C.R}  {C.DIM}# Check specific date{C.R}
-  {C.GREEN}%(prog)s -l{C.R}                 {C.DIM}# Show only lowest price{C.R}
-  {C.GREEN}%(prog)s -m 200{C.R}             {C.DIM}# Flights under 200 MAD{C.R}
-  {C.GREEN}%(prog)s -d 30 -m 150{C.R}       {C.DIM}# Under 150 MAD in next 30 days{C.R}
+{C.CYAN}examples:{C.R}
+  {C.GREEN}%(prog)s{C.R}                    {C.DIM}# all flights for next 60 days{C.R}
+  {C.GREEN}%(prog)s -d 30{C.R}              {C.DIM}# flights for next 30 days{C.R}
+  {C.GREEN}%(prog)s --date 2025-12-20{C.R}  {C.DIM}# check specific date{C.R}
+  {C.GREEN}%(prog)s -l{C.R}                 {C.DIM}# show only lowest price{C.R}
+  {C.GREEN}%(prog)s -m 200{C.R}             {C.DIM}# flights under 200 MAD{C.R}
+  {C.GREEN}%(prog)s -d 30 -m 150{C.R}       {C.DIM}# under 150 MAD in next 30 days{C.R}
 
-{C.CYAN}PRICE LEGEND:{C.R}
-  {C.GREEN}★{C.R} Lowest price    {C.CYAN}◆{C.R} Great deal    {C.DIM}○{C.R} Regular price
+{C.CYAN}price legend:{C.R}
+  {C.GREEN}*{C.R} lowest price    {C.CYAN}+{C.R} within 10%%    {C.DIM}.{C.R} regular price
 '''
     )
     
@@ -303,7 +343,14 @@ def main():
         action='store_true',
         help='Disable colored output'
     )
-    
+
+    parser.add_argument(
+        '--no-detail',
+        action='store_true',
+        help="Skip the browser lookup for flight number/seats-left/exact fare "
+             "on the best-price flight (faster, less info)"
+    )
+
     args = parser.parse_args()
     
     # Disable colors if requested
@@ -325,16 +372,17 @@ def main():
     
     # Show search info
     if args.date:
-        print(f"  {C.CYAN}📅{C.R} {C.DIM}Searching for:{C.R} {C.WHITE}{args.date}{C.R}")
+        print(f"  {C.DIM}searching for:{C.R} {C.WHITE}{args.date}{C.R}")
     else:
-        print(f"  {C.CYAN}📅{C.R} {C.DIM}Searching next{C.R} {C.WHITE}{args.days}{C.R} {C.DIM}days...{C.R}")
+        print(f"  {C.DIM}searching next{C.R} {C.WHITE}{args.days}{C.R} {C.DIM}days...{C.R}")
     
     print_loading()
     print()
     
     # Fetch and display flights
     data = get_flights(days=args.days, specific_date=args.date)
-    display_flights(data, show_all=not args.lowest, price_limit=args.limit)
+    display_flights(data, show_all=not args.lowest, price_limit=args.limit,
+                     fetch_detail=not args.no_detail)
 
 
 if __name__ == '__main__':
