@@ -6,7 +6,7 @@ Agadir (AGA) to Fez (FEZ), which is the flight home.
 Two front ends over the same price lookup: a CLI for checking by hand, and a
 Discord bot that holds price alerts and says something when one trips.
 
-![The CLI, checking the next 30 days](docs/cli.png)
+![The CLI, checking the next 21 days](docs/plate.gif)
 
 Cheapest fare in the window, the spread against it, and every flight with a bar
 so an outlier is obvious at a glance. `★` marks the lowest, `◆` anything within
