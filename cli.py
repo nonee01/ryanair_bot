@@ -7,8 +7,10 @@ A beautiful CLI tool to check flight prices
 import argparse
 import requests
 from datetime import datetime, timedelta
+import re
 import sys
 import os
+import unicodedata
 
 
 # ANSI color codes
@@ -56,17 +58,24 @@ if not supports_color():
             setattr(C, attr, '')
 
 
+def row(edge, body, width):
+    """A line of a box. Colour codes take no room and an emoji takes two cells."""
+    seen = re.sub(r'\033\[\d+m|\ufe0f', '', body)
+    cells = len(seen) + sum(unicodedata.east_asian_width(ch) == 'W' for ch in seen)
+    return f"{edge}{body}{' ' * (width - cells)}{edge.lstrip()}"
+
+
 def print_banner():
     """Print the beautiful header banner"""
     print()
     print(f"{C.CYAN}{C.BOLD}╔════════════════════════════════════════════════════════════════╗{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}   {C.YELLOW}✈️ {C.WHITE}{C.BOLD} R Y A N A I R   F L I G H T   C H E C K E R{C.R}   {C.YELLOW}✈️{C.R}        {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
+    print(row(f"{C.CYAN}{C.BOLD}║{C.R}", "", 64))
+    print(row(f"{C.CYAN}{C.BOLD}║{C.R}", f"   {C.YELLOW}✈ {C.WHITE}{C.BOLD} R Y A N A I R   F L I G H T   C H E C K E R{C.R}   {C.YELLOW}✈{C.R}", 64))
+    print(row(f"{C.CYAN}{C.BOLD}║{C.R}", "", 64))
     print(f"{C.CYAN}{C.BOLD}╠════════════════════════════════════════════════════════════════╣{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}       {C.GREEN}🛫{C.R}  {C.WHITE}{C.BOLD}AGADIR{C.R} {C.DIM}(AGA){C.R}  {C.DIM}══════►{C.R}  {C.WHITE}{C.BOLD}FEZ{C.R} {C.DIM}(FEZ){C.R}  {C.GREEN}🛬{C.R}            {C.CYAN}{C.BOLD}║{C.R}")
-    print(f"{C.CYAN}{C.BOLD}║{C.R}                                                                {C.CYAN}{C.BOLD}║{C.R}")
+    print(row(f"{C.CYAN}{C.BOLD}║{C.R}", "", 64))
+    print(row(f"{C.CYAN}{C.BOLD}║{C.R}", f"       {C.GREEN}🛫{C.R}  {C.WHITE}{C.BOLD}AGADIR{C.R} {C.DIM}(AGA){C.R}  {C.DIM}══════►{C.R}  {C.WHITE}{C.BOLD}FEZ{C.R} {C.DIM}(FEZ){C.R}  {C.GREEN}🛬{C.R}", 64))
+    print(row(f"{C.CYAN}{C.BOLD}║{C.R}", "", 64))
     print(f"{C.CYAN}{C.BOLD}╚════════════════════════════════════════════════════════════════╝{C.R}")
     print()
 
@@ -80,8 +89,8 @@ def print_error(message):
     """Print error message"""
     print()
     print(f"  {C.RED}╭─────────────────────────────────────────────╮{C.R}")
-    print(f"  {C.RED}│{C.R}  {C.RED}❌ ERROR{C.R}                                    {C.RED}│{C.R}")
-    print(f"  {C.RED}│{C.R}  {C.WHITE}{message:<40}{C.R}   {C.RED}│{C.R}")
+    print(row(f"  {C.RED}│{C.R}", f"  {C.RED}❌ ERROR{C.R}", 45))
+    print(row(f"  {C.RED}│{C.R}", f"  {C.WHITE}{message:<40}{C.R}", 45))
     print(f"  {C.RED}╰─────────────────────────────────────────────╯{C.R}")
     print()
 
@@ -95,7 +104,7 @@ def print_no_flights(price_limit=None):
         msg = "No flights available for this period"
     
     print(f"  {C.YELLOW}╭─────────────────────────────────────────────╮{C.R}")
-    print(f"  {C.YELLOW}│{C.R}  {C.YELLOW}⚠️  {msg:<38}{C.R} {C.YELLOW}│{C.R}")
+    print(row(f"  {C.YELLOW}│{C.R}", f"  {C.YELLOW}⚠️  {msg:<38}{C.R}", 45))
     print(f"  {C.YELLOW}╰─────────────────────────────────────────────╯{C.R}")
     print()
 
@@ -186,14 +195,14 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
     arr = lowest['arrivalDate'][11:16] if lowest.get('arrivalDate') else 'N/A'
     
     print(f"  {C.GREEN}╭─────────────────────────────────────────────────────────╮{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.YELLOW}🏆{C.R}  {C.WHITE}{C.BOLD}BEST PRICE FOUND!{C.R}                            {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.GREEN}{C.BOLD}💰 {lowest_price:>7.2f} MAD{C.R}                                {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.CYAN}📅{C.R} {C.WHITE}{lowest['day']}{C.R} {C.DIM}({lowest_day}){C.R}                       {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}      {C.CYAN}🕐{C.R} {C.WHITE}{dep}{C.R} {C.DIM}->{C.R} {C.WHITE}{arr}{C.R} {C.DIM}(1h 20min){C.R}                       {C.GREEN}│{C.R}")
-    print(f"  {C.GREEN}│{C.R}                                                         {C.GREEN}│{C.R}")
+    print(row(f"  {C.GREEN}│{C.R}", "", 57))
+    print(row(f"  {C.GREEN}│{C.R}", f"      {C.YELLOW}🏆{C.R}  {C.WHITE}{C.BOLD}BEST PRICE FOUND!{C.R}", 57))
+    print(row(f"  {C.GREEN}│{C.R}", "", 57))
+    print(row(f"  {C.GREEN}│{C.R}", f"      {C.GREEN}{C.BOLD}💰 {lowest_price:>7.2f} MAD{C.R}", 57))
+    print(row(f"  {C.GREEN}│{C.R}", "", 57))
+    print(row(f"  {C.GREEN}│{C.R}", f"      {C.CYAN}📅{C.R} {C.WHITE}{lowest['day']}{C.R} {C.DIM}({lowest_day}){C.R}", 57))
+    print(row(f"  {C.GREEN}│{C.R}", f"      {C.CYAN}🕐{C.R} {C.WHITE}{dep}{C.R} {C.DIM}->{C.R} {C.WHITE}{arr}{C.R} {C.DIM}(1h 20min){C.R}", 57))
+    print(row(f"  {C.GREEN}│{C.R}", "", 57))
     print(f"  {C.GREEN}╰─────────────────────────────────────────────────────────╯{C.R}")
     print()
     
@@ -202,19 +211,19 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
         avg_price = sum(f['price']['value'] for f in valid_fares) / len(valid_fares)
         
         print(f"  {C.DIM}┌──────────────────────────────────────────────────────────┐{C.R}")
-        print(f"  {C.DIM}│{C.R}  {C.WHITE}{C.BOLD}📊 PRICE STATISTICS{C.R}                                       {C.DIM}│{C.R}")
+        print(row(f"  {C.DIM}│{C.R}", f"  {C.WHITE}{C.BOLD}📊 PRICE STATISTICS{C.R}", 58))
         print(f"  {C.DIM}├──────────────────────────────────────────────────────────┤{C.R}")
-        print(f"  {C.DIM}│{C.R}  {C.GREEN}▼ Lowest:{C.R}  {C.WHITE}{lowest_price:>7.2f} MAD{C.R}    {C.RED}▲ Highest:{C.R} {C.WHITE}{highest_price:>7.2f} MAD{C.R}   {C.DIM}│{C.R}")
-        print(f"  {C.DIM}│{C.R}  {C.CYAN}◆ Average:{C.R} {C.WHITE}{avg_price:>7.2f} MAD{C.R}    {C.YELLOW}# Flights:{C.R} {C.WHITE}{len(valid_fares):>7}{C.R}       {C.DIM}│{C.R}")
+        print(row(f"  {C.DIM}│{C.R}", f"  {C.GREEN}▼ Lowest:{C.R}  {C.WHITE}{lowest_price:>7.2f} MAD{C.R}    {C.RED}▲ Highest:{C.R} {C.WHITE}{highest_price:>7.2f} MAD{C.R}", 58))
+        print(row(f"  {C.DIM}│{C.R}", f"  {C.CYAN}◆ Average:{C.R} {C.WHITE}{avg_price:>7.2f} MAD{C.R}    {C.YELLOW}# Flights:{C.R} {C.WHITE}{len(valid_fares):>7}{C.R}", 58))
         print(f"  {C.DIM}└──────────────────────────────────────────────────────────┘{C.R}")
         print()
         
         # All flights table
-        print(f"  {C.CYAN}{C.BOLD}┌──────────────────────────────────────────────────────────┐{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}│{C.R}  {C.WHITE}{C.BOLD}📋 ALL AVAILABLE FLIGHTS{C.R}                                 {C.CYAN}{C.BOLD}│{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}├──────────────────────────────────────────────────────────┤{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}│{C.R}  {C.DIM}DATE         DAY        TIME          PRICE{C.R}           {C.CYAN}{C.BOLD}│{C.R}")
-        print(f"  {C.CYAN}{C.BOLD}├──────────────────────────────────────────────────────────┤{C.R}")
+        print(f"  {C.CYAN}{C.BOLD}┌────────────────────────────────────────────────────────────────────┐{C.R}")
+        print(row(f"  {C.CYAN}{C.BOLD}│{C.R}", f"  {C.WHITE}{C.BOLD}📋 ALL AVAILABLE FLIGHTS{C.R}", 68))
+        print(f"  {C.CYAN}{C.BOLD}├────────────────────────────────────────────────────────────────────┤{C.R}")
+        print(row(f"  {C.CYAN}{C.BOLD}│{C.R}", f"  {C.DIM}DATE         DAY        TIME          PRICE{C.R}", 68))
+        print(f"  {C.CYAN}{C.BOLD}├────────────────────────────────────────────────────────────────────┤{C.R}")
         
         # Sort by date for display
         by_date = sorted(valid_fares, key=lambda x: x['day'])
@@ -237,9 +246,9 @@ def display_flights(data, show_all: bool = True, price_limit: float = None):
             
             bar = format_price_bar(p, lowest_price, highest_price)
             
-            print(f"  {C.CYAN}{C.BOLD}│{C.R}  {emoji} {C.WHITE}{fare['day']}{C.R}  {C.DIM}{day_name:<4}{C.R}  {C.WHITE}{dep}{C.R}{C.DIM}->{C.R}{C.WHITE}{arr}{C.R}    {color}{C.BOLD}{p:>7.2f}{C.R} {C.DIM}MAD{C.R} {bar}  {C.CYAN}{C.BOLD}│{C.R}")
+            print(row(f"  {C.CYAN}{C.BOLD}│{C.R}", f"  {emoji} {C.WHITE}{fare['day']}{C.R}  {C.DIM}{day_name:<4}{C.R}  {C.WHITE}{dep}{C.R}{C.DIM}->{C.R}{C.WHITE}{arr}{C.R}    {color}{C.BOLD}{p:>7.2f}{C.R} {C.DIM}MAD{C.R} {bar}", 68))
         
-        print(f"  {C.CYAN}{C.BOLD}└──────────────────────────────────────────────────────────┘{C.R}")
+        print(f"  {C.CYAN}{C.BOLD}└────────────────────────────────────────────────────────────────────┘{C.R}")
         print()
         
         # Legend
